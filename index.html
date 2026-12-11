@@ -1,0 +1,2023 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kantor AI Virtual 3D - Ruang Kerja Futuristik</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            user-select: none;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            position: relative;
+            touch-action: none;
+        }
+        /* Custom scrollbar untuk panel chat */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.7);
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+        }
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 15px rgba(56, 189, 248, 0.3); }
+            50% { box-shadow: 0 0 25px rgba(56, 189, 248, 0.6); }
+        }
+        .ai-glow {
+            animation: pulse-glow 3s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- Container Utama 3D -->
+    <div id="canvas-container"></div>
+
+    <!-- Header / HUD Atas (Responsif untuk HP & Laptop) -->
+    <div class="fixed top-2.5 sm:top-4 left-2.5 sm:left-4 right-2.5 sm:right-4 flex flex-col lg:flex-row lg:justify-between lg:items-center pointer-events-none z-10 gap-2">
+        <div class="flex flex-wrap items-center justify-between sm:justify-start gap-2 pointer-events-auto">
+            <div class="glass-panel px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl flex items-center gap-2.5 shadow-lg">
+                <div class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-cyan-400 animate-ping shrink-0"></div>
+                <div>
+                    <h1 class="text-xs sm:text-base font-bold tracking-wide text-white leading-tight">NEXUS AI HQ <span class="text-cyan-400 font-normal">| 3D</span></h1>
+                    <p class="text-[10px] sm:text-[11px] text-slate-400 hidden md:block">Sentuh/geser putar • Cubit/scroll zoom • Ketuk karyawan</p>
+                </div>
+            </div>
+
+            <!-- Jam Kantor Real-Time Indonesia (WIB) & Kontrol Jadwal -->
+            <div class="glass-panel px-3 py-1.5 sm:py-2 rounded-2xl flex items-center gap-2.5 sm:gap-3 shadow-lg border border-cyan-500/30">
+                <div class="text-center border-r border-slate-700 pr-2.5 sm:pr-3">
+                    <div id="office-clock" class="text-xs sm:text-base font-mono font-bold text-cyan-300 tracking-wider">08:00:00</div>
+                    <div class="text-[8px] sm:text-[9px] text-emerald-400 font-semibold uppercase tracking-widest flex items-center justify-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> WIB (ID)
+                    </div>
+                </div>
+                <div class="flex flex-col">
+                    <div class="flex items-center gap-1.5">
+                        <span id="schedule-badge" class="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 whitespace-nowrap">
+                            🤝 Rapat Pagi (Meeting)
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1 mt-1">
+                        <button onclick="syncToLiveWIB()" id="wib-sync-btn" class="text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-200 border border-emerald-400/50 font-semibold transition" title="Ikuti Jam Indonesia WIB Asli">🇮🇩 Live WIB</button>
+                        <button onclick="setQuickSchedule('work')" class="text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition" title="Simulasi Jam Kerja">💻 Kerja</button>
+                        <button onclick="setQuickSchedule('meeting')" class="text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 transition" title="Simulasi Meeting">🤝 Rapat</button>
+                        <button onclick="setQuickSchedule('break')" class="text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 transition" title="Simulasi Istirahat">☕ Istirahat</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigasi Sudut Pandang Kamera (Scrollable Horizontal di HP) -->
+        <div class="glass-panel p-1.5 rounded-2xl pointer-events-auto flex gap-1.5 shadow-lg overflow-x-auto max-w-full no-scrollbar">
+            <button onclick="moveCamera('overview', this)" class="cam-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition whitespace-nowrap">
+                🏢 Kantor 2 Lantai
+            </button>
+            <button onclick="moveCamera('owner', this)" class="cam-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold text-amber-300 hover:bg-amber-500/20 border border-amber-500/30 transition whitespace-nowrap">
+                👑 Ruang Owner
+            </button>
+            <button onclick="moveCamera('hologram', this)" class="cam-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium text-slate-300 hover:bg-slate-800/80 transition whitespace-nowrap">
+                🤝 Ruang Rapat
+            </button>
+            <button onclick="moveCamera('desk', this)" class="cam-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium text-slate-300 hover:bg-slate-800/80 transition whitespace-nowrap">
+                💻 Area Staf
+            </button>
+            <button onclick="moveCamera('lounge', this)" class="cam-btn px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-medium text-slate-300 hover:bg-slate-800/80 transition whitespace-nowrap">
+                ☕ Lounge
+            </button>
+            <button onclick="toggleEmployeeModal()" class="px-2.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition whitespace-nowrap flex items-center gap-1">
+                👥 Tim AI (<span id="emp-count">0</span>)
+            </button>
+        </div>
+    </div>
+
+    <!-- Modal Pop-up Sapaan & Foto Karakter Karyawan saat Diklik di Ruang 3D -->
+    <div id="employee-greeting-modal" class="fixed inset-0 bg-slate-950/65 backdrop-blur-sm z-30 hidden flex items-center justify-center p-4 transition-opacity duration-300" onclick="if(event.target === this) closeGreetingModal()">
+        <div class="glass-panel w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border-2 border-cyan-400/50 transform transition-all scale-100 animate-[fadeIn_0.25s_ease-out]">
+            <!-- Bagian Gambar Besar Karakter / Anime Karyawan -->
+            <div class="relative w-full h-72 bg-slate-900 overflow-hidden">
+                <img id="greeting-modal-img" src="" alt="Karakter Karyawan" class="w-full h-full object-cover object-top">
+                <div class="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent"></div>
+                <button onclick="closeGreetingModal()" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-950/75 hover:bg-rose-500 text-white flex items-center justify-center text-xs border border-slate-700 transition">
+                    ✕
+                </button>
+                <div class="absolute bottom-3 left-4 right-4">
+                    <span id="greeting-modal-badge" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-cyan-500/25 text-cyan-300 border border-cyan-400/40 mb-1">
+                        Jabatan
+                    </span>
+                    <h2 id="greeting-modal-name" class="text-xl font-bold text-white leading-tight drop-shadow">Nama Karyawan</h2>
+                </div>
+            </div>
+
+            <!-- Balon Sapaan Karyawan -->
+            <div class="p-4 bg-slate-900/95 space-y-3">
+                <div class="bg-slate-800/90 border border-cyan-500/30 rounded-2xl rounded-tl-sm p-3.5 text-xs sm:text-sm text-slate-100 leading-relaxed shadow-inner">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-semibold text-cyan-400 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            Menyapa Anda (Owner)
+                        </span>
+                        <span id="greeting-modal-time" class="text-[10px] text-slate-400 font-mono">08:50</span>
+                    </div>
+                    <p id="greeting-modal-text" class="italic text-slate-200">"Halo Boss! Selamat pagi, ada tugas yang bisa saya kerjakan hari ini?"</p>
+                </div>
+
+                <div class="flex gap-2">
+                    <button onclick="closeGreetingModal(); document.getElementById('chat-input').focus();" class="flex-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition shadow-lg shadow-cyan-500/20">
+                        💬 Beri Tugas Sekarang
+                    </button>
+                    <button onclick="document.getElementById('update-emp-photo-input').click()" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="Ganti Foto Karakter Ini">
+                        📷 Ganti Foto
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Manajemen Karyawan & Jabatan -->
+    <div id="employee-modal" class="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-30 hidden flex items-center justify-center p-4">
+        <div class="glass-panel w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-cyan-500/30 flex flex-col max-h-[88vh]">
+            <!-- Header Modal -->
+            <div class="px-5 py-4 bg-slate-900/90 border-b border-cyan-500/20 flex justify-between items-center">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <span>👥</span> Rekrut & Atur Karyawan AI
+                    </h2>
+                    <p class="text-xs text-slate-400">Tentukan sendiri nama, jabatan, dan tugas kerja mereka di kantor 3D</p>
+                </div>
+                <button onclick="toggleEmployeeModal()" class="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-slate-800 transition">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Form Tambah Karyawan Baru -->
+            <form id="add-emp-form" class="p-5 bg-slate-900/50 border-b border-slate-800 space-y-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-medium text-slate-300 mb-1">Nama Karyawan</label>
+                        <input type="text" id="emp-name" placeholder="Contoh: Raka Pratama" class="w-full bg-slate-800/90 text-white text-xs rounded-xl px-3 py-2.5 border border-slate-700 focus:outline-none focus:border-cyan-400" required>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-medium text-slate-300 mb-1">Jabatan / Role</label>
+                        <input type="text" id="emp-role" placeholder="Contoh: Data Analyst, UI/UX, HRD" class="w-full bg-slate-800/90 text-white text-xs rounded-xl px-3 py-2.5 border border-slate-700 focus:outline-none focus:border-cyan-400" required>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-medium text-slate-300 mb-1">Lokasi Kerja di Kantor 3D</label>
+                        <select id="emp-zone" class="w-full bg-slate-800/90 text-white text-xs rounded-xl px-3 py-2.5 border border-slate-700 focus:outline-none focus:border-cyan-400">
+                            <option value="desk">💻 Area Kerja Staf (Lantai 1)</option>
+                            <option value="hologram">🤝 Ruang Rapat Kaca (Lantai 1)</option>
+                            <option value="lounge">☕ Pantry & Lounge (Lantai 1)</option>
+                            <option value="mezzanine">🏢 Koridor & Staf Lantai 2</option>
+                            <option value="owner">👑 Menghadap Ruang Owner (Lantai 2)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-medium text-slate-300 mb-1">Warna Aura Seragam</label>
+                        <select id="emp-color" class="w-full bg-slate-800/90 text-white text-xs rounded-xl px-3 py-2.5 border border-slate-700 focus:outline-none focus:border-cyan-400">
+                            <option value="#38bdf8">🔵 Biru Cyan (Teknologi/Data)</option>
+                            <option value="#34d399">🟢 Hijau Emerald (Operasional/Keuangan)</option>
+                            <option value="#f472b6">🩷 Merah Muda (Kreatif/Desain)</option>
+                            <option value="#fbbf24">🟡 Kuning Emas (Manajemen/Strategi)</option>
+                            <option value="#a78bfa">🟣 Ungu Violet (Riset & AI)</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-medium text-slate-300 mb-1">Deskripsi Tugas / Fokus Kerja (Opsional)</label>
+                    <input type="text" id="emp-task" placeholder="Contoh: Menganalisis laporan penjualan bulanan & membuat strategi pasar" class="w-full bg-slate-800/90 text-white text-xs rounded-xl px-3 py-2.5 border border-slate-700 focus:outline-none focus:border-cyan-400">
+                </div>
+                <!-- Unggah Foto Karyawan Sendiri atau Buat Foto Anime Otomatis -->
+                <div class="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-3 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div id="emp-photo-preview-box" class="w-12 h-12 rounded-xl bg-slate-900 border border-cyan-500/40 overflow-hidden flex items-center justify-center text-lg shrink-0">
+                            🧑‍💼
+                        </div>
+                        <div>
+                            <div class="text-[11px] font-semibold text-white">Foto Karakter / Avatar Anime</div>
+                            <div id="emp-photo-status" class="text-[10px] text-slate-400">Otomatis dibuatkan gaya Anime jika kosong</div>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-1.5 shrink-0">
+                        <input type="file" id="emp-photo-input" accept="image/*" class="hidden" onchange="handleEmployeePhotoUpload(event)">
+                        <button type="button" onclick="document.getElementById('emp-photo-input').click()" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-medium transition">
+                            📁 Foto Sendiri
+                        </button>
+                        <button type="button" id="gen-anime-btn" onclick="generateAnimePortraitForForm()" class="px-2.5 py-1.5 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 text-[10px] font-medium transition">
+                            ✨ Buat Anime AI
+                        </button>
+                    </div>
+                </div>
+                <button type="submit" id="submit-emp-btn" class="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition shadow-lg shadow-cyan-500/20">
+                    + Tempatkan Karyawan ke Kantor 3D
+                </button>
+            </form>
+
+            <!-- Daftar Karyawan Aktif -->
+            <div class="p-4 overflow-y-auto flex-1 space-y-2" id="employee-list-container">
+                <!-- Diisi secara dinamis oleh JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Tombol Toggle AI Assistant (Kanan Bawah - Adaptif HP & Laptop) -->
+    <div class="fixed bottom-3 sm:bottom-5 right-3 sm:right-5 left-3 sm:left-auto z-20 flex flex-col items-end pointer-events-none">
+        <!-- Panel Chat AI -->
+        <div id="ai-chat-panel" class="glass-panel w-full sm:w-96 rounded-3xl shadow-2xl mb-2 overflow-hidden transition-all duration-300 transform origin-bottom-right ai-glow flex flex-col pointer-events-auto" style="max-height: 68dvh;">
+            <!-- Header Panel AI -->
+            <div class="px-4 py-3 bg-gradient-to-r from-cyan-950/90 to-slate-900/90 border-b border-cyan-500/20 flex justify-between items-center">
+                <div class="flex items-center gap-2.5">
+                    <div id="active-agent-avatar" class="w-9 h-9 rounded-full bg-cyan-500/20 border border-cyan-400 flex items-center justify-center text-cyan-300 font-bold text-xs overflow-hidden shrink-0">
+                        AI
+                    </div>
+                    <div>
+                        <h2 id="active-agent-name" class="text-sm font-semibold text-white">AURA - Asisten Kantor AI</h2>
+                        <p id="active-agent-role" class="text-[10px] text-cyan-400">Koordinator Inti Hologram</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1">
+                    <button onclick="resetToAura()" id="reset-aura-btn" title="Kembali ke AURA" class="hidden text-[10px] bg-slate-800 hover:bg-slate-700 text-cyan-300 px-2 py-1 rounded-lg border border-cyan-500/30 transition">
+                        Inti AI
+                    </button>
+                    <button onclick="toggleChat()" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800/50 transition">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Kartu Profil Foto Karakter Karyawan (Muncul saat karyawan di ruang 3D diklik) -->
+            <div id="employee-profile-card" class="hidden bg-gradient-to-b from-slate-900/95 to-slate-950/95 border-b border-cyan-500/30 p-3.5 flex items-center gap-3.5 relative">
+                <div class="relative w-20 h-20 rounded-2xl overflow-hidden border-2 shrink-0 shadow-lg bg-slate-800" id="profile-card-img-wrapper">
+                    <img id="profile-card-img" src="" alt="Foto Karakter Karyawan" class="w-full h-full object-cover">
+                    <button type="button" onclick="document.getElementById('update-emp-photo-input').click()" title="Ganti Foto Karyawan Ini" class="absolute bottom-1 right-1 bg-slate-950/85 hover:bg-cyan-500 hover:text-slate-950 text-white text-[9px] px-1.5 py-0.5 rounded-md border border-slate-600 transition">
+                        📷 Ganti
+                    </button>
+                    <input type="file" id="update-emp-photo-input" accept="image/*" class="hidden" onchange="handleUpdateExistingEmployeePhoto(event)">
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Profil Karyawan Aktif</span>
+                    </div>
+                    <h3 id="profile-card-name" class="text-sm font-bold text-white truncate mt-0.5">Nama Karyawan</h3>
+                    <div id="profile-card-role" class="text-xs font-semibold truncate">Jabatan</div>
+                    <p id="profile-card-task" class="text-[10px] text-slate-400 line-clamp-2 mt-1">Fokus kerja</p>
+                </div>
+            </div>
+
+            <!-- Area Pesan -->
+            <div id="chat-messages" class="p-4 overflow-y-auto space-y-3 flex-1 text-sm" style="min-height: 200px;">
+                <div class="bg-slate-800/70 border border-slate-700/50 rounded-2xl rounded-tl-sm p-3 text-slate-200">
+                    Selamat datang di <strong>Kantor AI Virtual 3D</strong>! Klik tombol <strong>"👥 Kelola Tim AI"</strong> di atas untuk merekrut karyawan dan menentukan jabatan mereka. Anda juga dapat melampirkan <strong>minimal 2 gambar produk</strong> (klik ikon 📷) beserta perintah tugas agar dianalisis langsung oleh karyawan AI sesuai jabatannya!
+                </div>
+            </div>
+
+            <!-- Area Pratinjau Gambar Produk yang Diunggah -->
+            <div id="image-preview-area" class="hidden px-3 pt-2.5 pb-1.5 bg-slate-900/90 border-t border-cyan-500/20">
+                <div class="flex items-center justify-between mb-1.5">
+                    <span class="text-[11px] font-medium text-cyan-300" id="image-count-label">0/2 Gambar Produk (Minimal 2)</span>
+                    <button type="button" onclick="clearAllImages()" class="text-[10px] text-rose-400 hover:text-rose-300 transition">Hapus Semua</button>
+                </div>
+                <div id="image-thumbnails" class="flex gap-2 overflow-x-auto pb-1">
+                    <!-- Thumbnail gambar produk dirender di sini -->
+                </div>
+            </div>
+
+            <!-- Input Pesan & Upload Gambar Produk -->
+            <form id="chat-form" class="p-3 bg-slate-900/80 border-t border-cyan-500/20 flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                    <input type="file" id="product-images-input" accept="image/*" multiple class="hidden" onchange="handleImageUpload(event)">
+                    <button type="button" onclick="document.getElementById('product-images-input').click()" title="Unggah Minimal 2 Gambar Produk" class="bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/30 p-2.5 rounded-xl transition flex items-center justify-center shrink-0">
+                        📷
+                    </button>
+                    <input type="text" id="chat-input" placeholder="Masukkan perintah untuk gambar produk / tugas..." class="flex-1 bg-slate-800/90 text-white placeholder-slate-400 text-xs sm:text-sm rounded-xl px-3.5 py-2.5 border border-slate-700 focus:outline-none focus:border-cyan-400 transition" required>
+                    <button type="submit" id="send-btn" class="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-4 py-2.5 rounded-xl text-xs sm:text-sm transition flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                        Kirim
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Tombol Floating untuk Buka/Tutup Chat -->
+        <button id="toggle-chat-btn" onclick="toggleChat()" class="hidden glass-panel px-4 py-3 rounded-full text-cyan-300 hover:text-white hover:border-cyan-400 transition shadow-xl flex items-center gap-2 ai-glow pointer-events-auto">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></span>
+            <span class="text-xs font-semibold">Buka Asisten AI</span>
+        </button>
+    </div>
+
+    <!-- Notifikasi Interaksi Objek 3D (Toast) -->
+    <div id="object-tooltip" class="fixed bottom-5 left-5 glass-panel px-4 py-3 rounded-2xl text-xs text-slate-200 pointer-events-none opacity-0 transition-opacity duration-300 z-10 max-w-xs shadow-lg">
+        <div class="font-semibold text-cyan-400 mb-0.5" id="tooltip-title">Objek</div>
+        <div id="tooltip-desc" class="text-slate-300">Deskripsi objek</div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. INISIALISASI SCENE, KAMERA, RENDERER & CONTROLS
+        // ==========================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0b1120);
+        scene.fog = new THREE.FogExp2(0x0b1120, 0.014);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 150);
+        camera.position.set(16, 10, 19);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.03;
+        controls.minDistance = 2.5;
+        controls.maxDistance = 42;
+        controls.target.set(0, 3.2, 0);
+
+        // ==========================================
+        // 2. PENCAHAYAAN KANTOR MODERN 2 LANTAI
+        // ==========================================
+        const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.72);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfff7ed, 0.95);
+        dirLight.position.set(14, 24, 16);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 65;
+        const d = 18;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        scene.add(dirLight);
+
+        const ownerLight = new THREE.PointLight(0xfbbf24, 1.3, 16);
+        ownerLight.position.set(-9.5, 8.2, -8.0);
+        scene.add(ownerLight);
+
+        const holoLight = new THREE.PointLight(0x38bdf8, 2.2, 16);
+        holoLight.position.set(7.5, 2.5, -5.5);
+        scene.add(holoLight);
+
+        // ==========================================
+        // 3. ARSITEKTUR KANTOR 2 LANTAI & RUANG OWNER
+        // ==========================================
+        const interactiveObjects = [];
+
+        // Material Utama
+        const floorMat1 = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.2 });
+        const woodFloorMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.45, metalness: 0.1 });
+        const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+        const glassMat = new THREE.MeshPhysicalMaterial({
+            color: 0xbae6fd,
+            transparent: true,
+            opacity: 0.22,
+            roughness: 0.1,
+            metalness: 0.1,
+            side: THREE.DoubleSide
+        });
+        const frameMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 });
+        const deskWoodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.4 });
+        const deskWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.8 });
+
+        // Lantai 1 Utama (26m x 22m)
+        const groundFloor = new THREE.Mesh(new THREE.BoxGeometry(26, 0.3, 22), floorMat1);
+        groundFloor.position.set(0, -0.15, 0);
+        groundFloor.receiveShadow = true;
+        scene.add(groundFloor);
+
+        // Grid halus lantai 1
+        const gridHelper = new THREE.GridHelper(26, 26, 0x38bdf8, 0x1e293b);
+        gridHelper.position.y = 0.01;
+        gridHelper.material.opacity = 0.22;
+        gridHelper.material.transparent = true;
+        scene.add(gridHelper);
+
+        // Dinding Belakang & Samping Kiri
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(26, 10, 0.3), wallMat);
+        backWall.position.set(0, 5, -11);
+        backWall.receiveShadow = true;
+        scene.add(backWall);
+
+        const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.3, 10, 22), wallMat);
+        leftWall.position.set(-13, 5, 0);
+        leftWall.receiveShadow = true;
+        scene.add(leftWall);
+
+        // Jendela Kaca Besar di Sisi Kanan dengan Pemandangan Kota Malam
+        const rightWindow = new THREE.Mesh(new THREE.BoxGeometry(0.15, 9.6, 22), glassMat);
+        rightWindow.position.set(13, 4.8, 0);
+        scene.add(rightWindow);
+
+        for (let z = -10; z <= 10; z += 4) {
+            const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.25, 9.8, 0.18), frameMat);
+            mullion.position.set(13, 4.9, z);
+            scene.add(mullion);
+        }
+
+        // Gedung-gedung Kota di Luar Jendela
+        const cityGroup = new THREE.Group();
+        for (let i = 0; i < 18; i++) {
+            const bHeight = 8 + Math.random() * 20;
+            const bWidth = 2.2 + Math.random() * 2.5;
+            const bDepth = 2.2 + Math.random() * 2.5;
+            const building = new THREE.Mesh(
+                new THREE.BoxGeometry(bWidth, bHeight, bDepth),
+                new THREE.MeshStandardMaterial({
+                    color: 0x0f172a,
+                    emissive: i % 2 === 0 ? 0x0284c7 : 0x334155,
+                    emissiveIntensity: 0.25
+                })
+            );
+            building.position.set(22 + Math.random() * 18, bHeight / 2 - 2, -24 + i * 3);
+            cityGroup.add(building);
+        }
+        scene.add(cityGroup);
+
+        // Lantai 2 (Mezzanine & Ruang Owner di Sisi Kiri: x = -13 s/d -2, z = -11 s/d 10)
+        const floor2Slab = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.28, 21), woodFloorMat);
+        floor2Slab.position.set(-7.4, 4.94, -0.5);
+        floor2Slab.receiveShadow = true;
+        floor2Slab.castShadow = true;
+        scene.add(floor2Slab);
+
+        // Balkon / Railing Kaca Lantai 2
+        const balconyGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 21), glassMat);
+        balconyGlass.position.set(-1.85, 5.63, -0.5);
+        scene.add(balconyGlass);
+        const balconyRail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 21), frameMat);
+        balconyRail.position.set(-1.85, 6.18, -0.5);
+        scene.add(balconyRail);
+
+        // Tangga Penghubung Lantai 1 ke Lantai 2
+        const stairsGroup = new THREE.Group();
+        const stepCount = 14;
+        for (let i = 0; i < stepCount; i++) {
+            const step = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.16, 0.42), woodFloorMat);
+            step.position.set(-1.0, (i + 1) * (5.08 / stepCount) - 0.08, -2.0 - i * 0.42);
+            step.castShadow = true;
+            step.receiveShadow = true;
+            stairsGroup.add(step);
+        }
+        scene.add(stairsGroup);
+
+        // ==========================================
+        // 3B. RUANG OWNER / CEO EKSEKUTIF (LANTAI 2)
+        // ==========================================
+        const ownerRoomGroup = new THREE.Group();
+        // Partisi Kaca Ruang Owner
+        const ownerFrontGlass = new THREE.Mesh(new THREE.BoxGeometry(11, 3.8, 0.1), glassMat);
+        ownerFrontGlass.position.set(-7.4, 6.98, -4.5);
+        ownerRoomGroup.add(ownerFrontGlass);
+
+        const ownerSideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.8, 6.4), glassMat);
+        ownerSideGlass.position.set(-1.9, 6.98, -7.7);
+        ownerRoomGroup.add(ownerSideGlass);
+
+        // Papan Nama "RUANG OWNER"
+        const signCanvas = document.createElement('canvas');
+        signCanvas.width = 512;
+        signCanvas.height = 128;
+        const sCtx = signCanvas.getContext('2d');
+        sCtx.fillStyle = '#0f172a';
+        sCtx.fillRect(0, 0, 512, 128);
+        sCtx.strokeStyle = '#fbbf24';
+        sCtx.lineWidth = 8;
+        sCtx.strokeRect(4, 4, 504, 120);
+        sCtx.fillStyle = '#fbbf24';
+        sCtx.font = 'bold 42px Inter, sans-serif';
+        sCtx.textAlign = 'center';
+        sCtx.fillText('👑 RUANG OWNER', 256, 78);
+        const ownerSignMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.6, 0.65),
+            new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(signCanvas), side: THREE.DoubleSide })
+        );
+        ownerSignMesh.position.set(-5.5, 8.3, -4.42);
+        ownerRoomGroup.add(ownerSignMesh);
+
+        // Meja Direktur Kayu Bentuk-L & Kursi Owner Aksen Emas
+        const execDeskMain = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.12, 1.4), deskWoodMat);
+        execDeskMain.position.set(-9.5, 5.85, -8.4);
+        execDeskMain.castShadow = true;
+        ownerRoomGroup.add(execDeskMain);
+
+        const execDeskBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.72, 1.1), frameMat);
+        execDeskBase.position.set(-9.5, 5.44, -8.4);
+        ownerRoomGroup.add(execDeskBase);
+
+        // Monitor Ultrawide di Meja Owner
+        const ownerMonitor = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.55, 0.06),
+            new THREE.MeshStandardMaterial({ color: 0x020617, emissive: 0x0ea5e9, emissiveIntensity: 0.45 })
+        );
+        ownerMonitor.position.set(-9.5, 6.32, -8.1);
+        ownerRoomGroup.add(ownerMonitor);
+
+        // Kursi CEO / Owner
+        const ownerChairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.75), frameMat);
+        ownerChairSeat.position.set(-9.5, 5.58, -9.4);
+        ownerRoomGroup.add(ownerChairSeat);
+        const ownerChairBack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.1, 0.14), goldMat);
+        ownerChairBack.position.set(-9.5, 6.15, -9.75);
+        ownerRoomGroup.add(ownerChairBack);
+
+        // Sofa Tamu VIP di Ruang Owner
+        const vipSofa = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.55, 0.9), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        vipSofa.position.set(-4.2, 5.35, -8.5);
+        ownerRoomGroup.add(vipSofa);
+
+        scene.add(ownerRoomGroup);
+
+        // ==========================================
+        // 3C. AREA KERJA STAF, RUANG RAPAT & LOUNGE (LANTAI 1)
+        // ==========================================
+        // 1. Area Kerja Staf (Kiri Depan Lantai 1: x = -9.7 & -6.3, z = 4.6 & 8.3)
+        const deskPositions = [
+            { x: -9.7, z: 4.6 },
+            { x: -6.3, z: 4.6 },
+            { x: -9.7, z: 8.3 },
+            { x: -6.3, z: 8.3 }
+        ];
+        deskPositions.forEach(pos => {
+            const desk = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 1.1), deskWhiteMat);
+            desk.position.set(pos.x, 0.76, pos.z);
+            desk.castShadow = true;
+            desk.receiveShadow = true;
+            scene.add(desk);
+
+            const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 1.0), frameMat);
+            leg1.position.set(pos.x - 1.0, 0.38, pos.z);
+            scene.add(leg1);
+            const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 1.0), frameMat);
+            leg2.position.set(pos.x + 1.0, 0.38, pos.z);
+            scene.add(leg2);
+
+            const divider = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.42, 0.06), glassMat);
+            divider.position.set(pos.x, 1.01, pos.z + 0.5);
+            scene.add(divider);
+
+            const monitor = new THREE.Mesh(
+                new THREE.BoxGeometry(0.85, 0.48, 0.05),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x38bdf8, emissiveIntensity: 0.3 })
+            );
+            monitor.position.set(pos.x, 1.08, pos.z + 0.25);
+            scene.add(monitor);
+        });
+
+        // 2. Ruang Rapat Kaca & Inti Hologram AI (Kanan Belakang Lantai 1: x = 7.5, z = -5.5)
+        const meetGlassFront = new THREE.Mesh(new THREE.BoxGeometry(8.2, 3.6, 0.1), glassMat);
+        meetGlassFront.position.set(7.5, 1.8, -2.5);
+        scene.add(meetGlassFront);
+
+        const meetGlassLeft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.6, 8.2), glassMat);
+        meetGlassLeft.position.set(3.4, 1.8, -6.6);
+        scene.add(meetGlassLeft);
+
+        // Meja Rapat Panjang
+        const meetTable = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.12, 2.1), deskWoodMat);
+        meetTable.position.set(7.5, 0.78, -5.5);
+        meetTable.castShadow = true;
+        meetTable.receiveShadow = true;
+        scene.add(meetTable);
+
+        const meetBase = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.74, 1.2), frameMat);
+        meetBase.position.set(7.5, 0.37, -5.5);
+        scene.add(meetBase);
+
+        // Inti Hologram AI AURA di Tengah Meja Rapat
+        const holoCoreGroup = new THREE.Group();
+        holoCoreGroup.position.set(7.5, 1.45, -5.5);
+
+        const outerSphere = new THREE.Mesh(
+            new THREE.IcosahedronGeometry(0.42, 1),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.75 })
+        );
+        holoCoreGroup.add(outerSphere);
+
+        const innerSphere = new THREE.Mesh(
+            new THREE.SphereGeometry(0.22, 16, 16),
+            new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+        );
+        holoCoreGroup.add(innerSphere);
+
+        const orbitRing1 = new THREE.Mesh(
+            new THREE.TorusGeometry(0.58, 0.015, 8, 48),
+            new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+        );
+        orbitRing1.rotation.x = Math.PI / 2;
+        holoCoreGroup.add(orbitRing1);
+
+        const orbitRing2 = new THREE.Mesh(
+            new THREE.TorusGeometry(0.52, 0.012, 8, 48),
+            new THREE.MeshBasicMaterial({ color: 0x818cf8 })
+        );
+        holoCoreGroup.add(orbitRing2);
+
+        const auraInteractData = {
+            name: 'AURA - Inti Hologram AI',
+            desc: 'Klik untuk membuka komunikasi langsung dengan Koordinator AI Utama',
+            action: 'openChat'
+        };
+        outerSphere.userData = auraInteractData;
+        innerSphere.userData = auraInteractData;
+        interactiveObjects.push(outerSphere, innerSphere);
+        scene.add(holoCoreGroup);
+
+        // 3. Area Pantry & Lounge (Kanan Depan Lantai 1: x = 8.5, z = 6.5)
+        const loungeRug = new THREE.Mesh(
+            new THREE.BoxGeometry(5.2, 0.04, 4.8),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 })
+        );
+        loungeRug.position.set(8.5, 0.02, 6.5);
+        loungeRug.receiveShadow = true;
+        scene.add(loungeRug);
+
+        const sofa1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.55, 0.85), new THREE.MeshStandardMaterial({ color: 0x1e3a8a }));
+        sofa1.position.set(8.5, 0.28, 8.2);
+        sofa1.castShadow = true;
+        scene.add(sofa1);
+
+        const coffeeTable = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.4, 0.9), deskWoodMat);
+        coffeeTable.position.set(8.5, 0.2, 6.5);
+        coffeeTable.castShadow = true;
+        scene.add(coffeeTable);
+
+        // Partikel Cahaya Melayang di Ruangan
+        const particleCount = 160;
+        const particleGeo = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount * 3; i += 3) {
+            particlePositions[i] = (Math.random() - 0.5) * 24;
+            particlePositions[i + 1] = 0.5 + Math.random() * 8.5;
+            particlePositions[i + 2] = (Math.random() - 0.5) * 20;
+        }
+        particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+        const particles = new THREE.Points(
+            particleGeo,
+            new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.07, transparent: true, opacity: 0.55 })
+        );
+        scene.add(particles);
+
+        // ==========================================
+        // 4. STATE KARYAWAN AI & PENYIMPANAN CLOUD PERMANEN
+        // ==========================================
+        let employees = [];
+        let employeeMeshes = [];
+        let activeAgent = null;
+        const employeesGroup = new THREE.Group();
+        scene.add(employeesGroup);
+
+        let db = null;
+        let currentUser = null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'nexus-ai-hq-3d';
+        const LOCAL_STORAGE_KEY = 'nexus_ai_hq_employees_v1';
+
+        function loadEmployeesFromLocal() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        employees = parsed;
+                        rebuildAllEmployees();
+                    }
+                }
+            } catch (e) {
+                console.warn('Gagal membaca localStorage:', e);
+            }
+        }
+
+        function syncEmployeesToLocal() {
+            try {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(employees));
+            } catch (e) {
+                console.warn('Gagal menyimpan ke localStorage:', e);
+            }
+        }
+
+        async function saveEmployeeToCloud(emp) {
+            syncEmployeesToLocal();
+            if (!db || !currentUser) return;
+            try {
+                const empRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'employees', emp.id);
+                await setDoc(empRef, emp);
+            } catch (err) {
+                console.warn('Gagal menyimpan karyawan ke cloud:', err);
+            }
+        }
+
+        async function deleteEmployeeFromCloud(empId) {
+            syncEmployeesToLocal();
+            if (!db || !currentUser) return;
+            try {
+                const empRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'employees', empId);
+                await deleteDoc(empRef);
+            } catch (err) {
+                console.warn('Gagal menghapus karyawan dari cloud:', err);
+            }
+        }
+
+        async function initPersistentStorage() {
+            loadEmployeesFromLocal();
+            try {
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                const auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                currentUser = auth.currentUser;
+
+                if (currentUser) {
+                    const colRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'employees');
+                    onSnapshot(colRef, (snapshot) => {
+                        const cloudList = [];
+                        snapshot.forEach((docSnap) => {
+                            cloudList.push(docSnap.data());
+                        });
+                        cloudList.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+                        if (cloudList.length > 0 || employees.length === 0) {
+                            employees = cloudList;
+                            syncEmployeesToLocal();
+                            rebuildAllEmployees();
+                        }
+                    }, (error) => {
+                        console.warn('Firestore snapshot error:', error);
+                    });
+                }
+            } catch (err) {
+                console.warn('Menggunakan penyimpanan lokal fallback:', err);
+            }
+        }
+
+        // ==========================================
+        // 4C. SISTEM WAKTU KANTOR REAL-TIME INDONESIA (WIB / Asia/Jakarta)
+        // ==========================================
+        let isLiveWIBMode = true; // Default mengikuti jam nyata Indonesia (WIB)
+        let simulatedMinutes = 8 * 60 + 15;
+        let currentScheduleMode = 'work'; // 'work', 'meeting', 'break', 'off'
+
+        // Mengambil jam, menit, detik nyata di zona waktu Indonesia Barat (Asia/Jakarta - WIB)
+        function getIndonesiaWIBTime() {
+            const now = new Date();
+            const formatter = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Jakarta',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false
+            });
+            const parts = formatter.formatToParts(now);
+            const hour = parseInt(parts.find(p => p.type === 'hour')?.value || '8', 10);
+            const minute = parseInt(parts.find(p => p.type === 'minute')?.value || '0', 10);
+            const second = parseInt(parts.find(p => p.type === 'second')?.value || '0', 10);
+            return {
+                hour,
+                minute,
+                second,
+                totalMinutes: hour * 60 + minute,
+                formattedWithSec: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')} WIB`,
+                formattedShort: `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')} WIB`
+            };
+        }
+
+        const scheduleDefinitions = {
+            meeting: {
+                label: '🤝 Rapat Tim (Meeting)',
+                badgeClass: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+                empActivity: 'Rapat koordinasi di Ruang Rapat'
+            },
+            work: {
+                label: '💻 Jam Kerja Fokus (WIB)',
+                badgeClass: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40',
+                empActivity: null // Menggunakan aktivitas sesuai jabatan
+            },
+            break: {
+                label: '☕ Istirahat Siang (12-13 WIB)',
+                badgeClass: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+                empActivity: 'Istirahat & makan siang di Lounge'
+            },
+            off: {
+                label: '🌙 Di Luar Jam Kerja (17+ WIB)',
+                badgeClass: 'bg-purple-500/20 text-purple-300 border border-purple-500/40',
+                empActivity: 'Standby / Selesai jam kerja'
+            }
+        };
+
+        // Jadwal standar perkantoran Indonesia (WIB):
+        // 08:00 - 09:00 : Morning Briefing / Meeting Pagi
+        // 09:00 - 12:00 : Jam Kerja Fokus Pagi
+        // 12:00 - 13:00 : Istirahat Siang & Ibadah (ISHOMA)
+        // 13:00 - 15:30 : Jam Kerja Fokus Siang
+        // 15:30 - 16:30 : Rapat Evaluasi Sore (Meeting)
+        // 16:30 - 17:00 : Penyelesaian Laporan Harian
+        // 17:00 - 08:00 : Di Luar Jam Kerja Utama
+        function determineScheduleByTime(mins) {
+            const hour = Math.floor(mins / 60) % 24;
+            const minute = Math.floor(mins % 60);
+            const totalM = hour * 60 + minute;
+
+            if (totalM >= 8 * 60 && totalM < 9 * 60) return 'meeting';         // 08:00 - 09:00 WIB
+            if (totalM >= 9 * 60 && totalM < 12 * 60) return 'work';           // 09:00 - 12:00 WIB
+            if (totalM >= 12 * 60 && totalM < 13 * 60) return 'break';         // 12:00 - 13:00 WIB (ISHOMA)
+            if (totalM >= 13 * 60 && totalM < 15 * 60 + 30) return 'work';     // 13:00 - 15:30 WIB
+            if (totalM >= 15 * 60 + 30 && totalM < 16 * 60 + 30) return 'meeting'; // 15:30 - 16:30 WIB
+            if (totalM >= 16 * 60 + 30 && totalM < 17 * 60) return 'work';     // 16:30 - 17:00 WIB
+            return 'off';                                                      // 17:00 - 07:59 WIB
+        }
+
+        function formatOfficeClock() {
+            if (isLiveWIBMode) {
+                return getIndonesiaWIBTime().formattedShort;
+            }
+            const totalMins = Math.floor(simulatedMinutes) % (24 * 60);
+            const h = String(Math.floor(totalMins / 60)).padStart(2, '0');
+            const m = String(totalMins % 60).padStart(2, '0');
+            return `${h}:${m} WIB`;
+        }
+
+        window.syncToLiveWIB = function() {
+            isLiveWIBMode = true;
+            const wibBtn = document.getElementById('wib-sync-btn');
+            if (wibBtn) {
+                wibBtn.className = 'text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-200 border border-emerald-400/50 font-semibold transition';
+            }
+            updateOfficeSchedule(true);
+        };
+
+        window.setQuickSchedule = function(mode) {
+            isLiveWIBMode = false;
+            const wibBtn = document.getElementById('wib-sync-btn');
+            if (wibBtn) {
+                wibBtn.className = 'text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition';
+            }
+            if (mode === 'meeting') simulatedMinutes = 8 * 60 + 15;
+            else if (mode === 'work') simulatedMinutes = 9 * 60 + 30;
+            else if (mode === 'break') simulatedMinutes = 12 * 60 + 15;
+            updateOfficeSchedule(true);
+        };
+
+        function updateOfficeSchedule(forceUpdate = false) {
+            let activeMinutes = 0;
+            if (isLiveWIBMode) {
+                const wib = getIndonesiaWIBTime();
+                document.getElementById('office-clock').textContent = wib.formattedWithSec.replace(' WIB', '');
+                activeMinutes = wib.totalMinutes;
+            } else {
+                const totalMins = Math.floor(simulatedMinutes) % (24 * 60);
+                const h = String(Math.floor(totalMins / 60)).padStart(2, '0');
+                const m = String(totalMins % 60).padStart(2, '0');
+                document.getElementById('office-clock').textContent = `${h}:${m} (Sim)`;
+                activeMinutes = totalMins;
+            }
+
+            const newMode = determineScheduleByTime(activeMinutes);
+
+            if (newMode !== currentScheduleMode || forceUpdate) {
+                currentScheduleMode = newMode;
+                const def = scheduleDefinitions[currentScheduleMode];
+                const badge = document.getElementById('schedule-badge');
+                badge.textContent = def.label;
+                badge.className = `text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full ${def.badgeClass} whitespace-nowrap`;
+
+                // Hitung ulang target posisi tiap karyawan berdasarkan jadwal saat ini
+                recalculateEmployeeTargets();
+
+                // Jika masuk mode meeting dan ada karyawan, tampilkan notifikasi di chat
+                if (employees.length > 0 && forceUpdate) {
+                    if (currentScheduleMode === 'meeting') {
+                        moveCamera('hologram');
+                        appendMessage(`🔔 <strong>[Jadwal Kantor - ${formatOfficeClock()}]</strong> Sesi <strong>Meeting Tim</strong> dimulai! Seluruh karyawan AI berkumpul di Ruang Rapat.`, false);
+                    } else if (currentScheduleMode === 'break') {
+                        moveCamera('lounge');
+                        appendMessage(`☕ <strong>[Jadwal Kantor - ${formatOfficeClock()}]</strong> Waktu <strong>Istirahat Siang (ISHOMA)</strong>. Karyawan AI menuju area Pantry & Lounge.`, false);
+                    } else if (currentScheduleMode === 'work') {
+                        appendMessage(`💻 <strong>[Jadwal Kantor - ${formatOfficeClock()}]</strong> Jam <strong>Kerja Fokus</strong> aktif. Karyawan bekerja sesuai jabatan di meja masing-masing.`, false);
+                    } else if (currentScheduleMode === 'off') {
+                        appendMessage(`🌙 <strong>[Jadwal Kantor - ${formatOfficeClock()}]</strong> Saat ini di luar jam operasional utama (08:00–17:00 WIB), namun tim AI tetap siaga jika Boss memberikan perintah.`, false);
+                    }
+                }
+            }
+        }
+
+        // Titik koordinat penempatan karyawan sesuai arsitektur kantor 2 lantai & ruang owner
+        const zoneSlots = {
+            desk: [
+                { x: -9.7, y: 0, z: 3.75, rotY: Math.PI },
+                { x: -6.3, y: 0, z: 3.75, rotY: Math.PI },
+                { x: -9.7, y: 0, z: 7.45, rotY: Math.PI },
+                { x: -6.3, y: 0, z: 7.45, rotY: Math.PI }
+            ],
+            hologram: [
+                { x: 5.7, y: 0, z: -3.95, rotY: Math.PI },
+                { x: 7.5, y: 0, z: -3.95, rotY: Math.PI },
+                { x: 9.3, y: 0, z: -3.95, rotY: Math.PI },
+                { x: 5.7, y: 0, z: -7.05, rotY: 0 },
+                { x: 7.5, y: 0, z: -7.05, rotY: 0 },
+                { x: 9.3, y: 0, z: -7.05, rotY: 0 }
+            ],
+            lounge: [
+                { x: 7.8, y: 0, z: 7.5, rotY: Math.PI },
+                { x: 9.2, y: 0, z: 7.5, rotY: Math.PI },
+                { x: 10.2, y: 0, z: 5.2, rotY: -Math.PI / 2 }
+            ],
+            mezzanine: [
+                { x: -4.5, y: 5.08, z: 2.0, rotY: Math.PI / 2 },
+                { x: -4.5, y: 5.08, z: 5.0, rotY: Math.PI / 2 },
+                { x: -8.5, y: 5.08, z: 3.5, rotY: Math.PI / 2 }
+            ],
+            owner: [
+                { x: -6.0, y: 5.08, z: -7.7, rotY: -Math.PI / 2 },
+                { x: -6.0, y: 5.08, z: -8.9, rotY: -Math.PI / 2 },
+                { x: -10.3, y: 5.08, z: -6.2, rotY: Math.PI }
+            ]
+        };
+
+        // Membuat Papan Nama Hologram Mengambang di Atas Kepala Karyawan
+        function createNameplateTexture(name, role, statusText, hexColor) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 160;
+            const ctx = canvas.getContext('2d');
+
+            // Latar belakang kaca gelap
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.beginPath();
+            ctx.roundRect(10, 10, 492, 140, 24);
+            ctx.fill();
+
+            // Border berwarna sesuai seragam
+            ctx.strokeStyle = hexColor;
+            ctx.lineWidth = 5;
+            ctx.stroke();
+
+            // Nama Karyawan
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 34px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(name.substring(0, 22), 256, 58);
+
+            // Jabatan
+            ctx.fillStyle = hexColor;
+            ctx.font = 'bold 24px Inter, sans-serif';
+            ctx.fillText(role.substring(0, 28).toUpperCase(), 256, 96);
+
+            // Status Aktivitas Kerja Real-time
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'italic 20px Inter, sans-serif';
+            ctx.fillText('⚡ ' + statusText.substring(0, 34), 256, 130);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            return tex;
+        }
+
+        // Membuat Model Avatar 3D Futuristik untuk Karyawan
+        function buildEmployee3D(emp, slot) {
+            const group = new THREE.Group();
+            group.position.set(slot.x, slot.y, slot.z);
+            group.rotation.y = slot.rotY;
+
+            const colorObj = new THREE.Color(emp.color);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.5 });
+            const accentMat = new THREE.MeshStandardMaterial({
+                color: colorObj,
+                emissive: colorObj,
+                emissiveIntensity: 0.5,
+                roughness: 0.2
+            });
+
+            // Torso / Badan Futuristik
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.72, 16), bodyMat);
+            torso.position.y = 0.95;
+            torso.castShadow = true;
+            group.add(torso);
+
+            // Garis Neon Jabatan di Dada
+            const chestStrip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.36), accentMat);
+            chestStrip.position.y = 1.05;
+            group.add(chestStrip);
+
+            // Kepala Avatar AI
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 20, 20), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25 }));
+            head.position.y = 1.52;
+            head.castShadow = true;
+            group.add(head);
+
+            // Visor Mata Neon
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.14), accentMat);
+            visor.position.set(0, 1.54, 0.14);
+            group.add(visor);
+
+            // Lengan Kiri & Kanan (Untuk animasi mengetik / presentasi)
+            const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.52, 12), bodyMat);
+            leftArm.position.set(-0.3, 1.02, 0.12);
+            leftArm.rotation.x = -0.65;
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.52, 12), bodyMat);
+            rightArm.position.set(0.3, 1.02, 0.12);
+            rightArm.rotation.x = -0.65;
+            group.add(rightArm);
+
+            // Layar Kerja Hologram Mini di Depan Karyawan
+            const miniHoloscreen = new THREE.Mesh(
+                new THREE.PlaneGeometry(0.75, 0.42),
+                new THREE.MeshBasicMaterial({ color: colorObj, transparent: true, opacity: 0.28, side: THREE.DoubleSide })
+            );
+            miniHoloscreen.position.set(0, 1.15, 0.52);
+            miniHoloscreen.rotation.x = -0.25;
+            group.add(miniHoloscreen);
+
+            // Cincin Dasar Hologram di Bawah Avatar
+            const baseRing = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.35, 24), accentMat);
+            baseRing.rotation.x = -Math.PI / 2;
+            baseRing.position.y = 0.02;
+            group.add(baseRing);
+
+            // Sprite Papan Nama & Jabatan di Atas Kepala
+            const initialStatus = emp.task ? emp.task : `Bertugas: ${emp.role}`;
+            const spriteMat = new THREE.SpriteMaterial({
+                map: createNameplateTexture(emp.name, emp.role, initialStatus, emp.color),
+                transparent: true
+            });
+            const nameplate = new THREE.Sprite(spriteMat);
+            nameplate.position.set(0, 2.15, 0);
+            nameplate.scale.set(1.85, 0.58, 1);
+            group.add(nameplate);
+
+            // Hitbox Terlihat Sangat Tipis (Hampir Transparan) agar Raycaster Three.js Pasti Menangkapnya
+            const hitBox = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.55, 0.55, 2.4, 12),
+                new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.001, depthWrite: false })
+            );
+            hitBox.position.y = 1.2;
+            group.add(hitBox);
+
+            // Daftarkan metadata interaksi ke SEMUA mesh di dalam grup avatar karyawan (kepala, badan, hitbox, nameplate, dll.)
+            const empInteractData = {
+                name: `${emp.name} (${emp.role})`,
+                desc: `Klik untuk melihat foto profil & sapaan ${emp.name}`,
+                action: 'selectEmployee',
+                employeeId: emp.id
+            };
+            group.traverse((child) => {
+                if (child.isMesh || child.isSprite) {
+                    child.userData = { ...empInteractData };
+                    interactiveObjects.push(child);
+                }
+            });
+
+            employeesGroup.add(group);
+            employeeMeshes.push({
+                id: emp.id,
+                empData: emp,
+                group,
+                head,
+                leftArm,
+                rightArm,
+                miniHoloscreen,
+                nameplate,
+                hitBox,
+                targetPos: new THREE.Vector3(slot.x, slot.y, slot.z),
+                targetRotY: slot.rotY,
+                phase: Math.random() * Math.PI * 2
+            });
+        }
+
+        function getTargetSlotForEmployee(emp, idx, zoneCounters) {
+            let effectiveZone = emp.zone;
+            if (currentScheduleMode === 'meeting') {
+                effectiveZone = 'hologram';
+            } else if (currentScheduleMode === 'break') {
+                effectiveZone = 'lounge';
+            }
+
+            const slots = zoneSlots[effectiveZone] || zoneSlots.desk;
+            const zIdx = zoneCounters[effectiveZone] || 0;
+            zoneCounters[effectiveZone] = zIdx + 1;
+
+            const baseSlot = slots[zIdx % slots.length];
+            const ringOffset = Math.floor(zIdx / slots.length) * 0.9;
+            return {
+                x: baseSlot.x + (ringOffset * Math.cos(idx)),
+                y: baseSlot.y,
+                z: baseSlot.z + (ringOffset * Math.sin(idx)),
+                rotY: baseSlot.rotY
+            };
+        }
+
+        function recalculateEmployeeTargets() {
+            const zoneCounters = {};
+            employeeMeshes.forEach((empObj, idx) => {
+                const slot = getTargetSlotForEmployee(empObj.empData, idx, zoneCounters);
+                empObj.targetPos.set(slot.x, slot.y, slot.z);
+                empObj.targetRotY = slot.rotY;
+
+                const schedActivity = scheduleDefinitions[currentScheduleMode]?.empActivity;
+                const statusText = schedActivity || (empObj.empData.task ? empObj.empData.task : `Bertugas: ${empObj.empData.role}`);
+                updateEmployeeStatusVisual(empObj.id, statusText);
+            });
+        }
+
+        function rebuildAllEmployees() {
+            // Hapus objek lama dari scene & semua child-nya dari interactiveObjects
+            employeeMeshes.forEach(item => {
+                item.group.traverse((child) => {
+                    const idx = interactiveObjects.indexOf(child);
+                    if (idx > -1) interactiveObjects.splice(idx, 1);
+                });
+                employeesGroup.remove(item.group);
+            });
+            employeeMeshes = [];
+
+            const zoneCounters = {};
+            employees.forEach((emp, idx) => {
+                const slot = getTargetSlotForEmployee(emp, idx, zoneCounters);
+                buildEmployee3D(emp, slot);
+            });
+
+            document.getElementById('emp-count').textContent = employees.length;
+            renderEmployeeListUI();
+        }
+
+        function updateEmployeeStatusVisual(empId, newStatus) {
+            const empObj = employeeMeshes.find(e => e.id === empId);
+            const empData = employees.find(e => e.id === empId);
+            if (!empObj || !empData) return;
+
+            empObj.nameplate.material.map.dispose();
+            empObj.nameplate.material.map = createNameplateTexture(empData.name, empData.role, newStatus, empData.color);
+            empObj.nameplate.material.needsUpdate = true;
+        }
+
+        // UI Modal & Daftar Karyawan + Foto Karakter Anime / Custom
+        let pendingEmployeePhoto = null; // Menyimpan dataUrl foto yang diunggah atau digenerate saat form dibuka
+
+        function compressImageToDataUrl(dataUrl, maxDim = 320, quality = 0.8) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > h && w > maxDim) {
+                        h = Math.round((h * maxDim) / w);
+                        w = maxDim;
+                    } else if (h >= w && h > maxDim) {
+                        w = Math.round((w * maxDim) / h);
+                        h = maxDim;
+                    }
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
+        }
+
+        function createFallbackAnimeAvatarSVG(name, role, color) {
+            const initials = (name || 'AI').substring(0, 2).toUpperCase();
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+                <defs>
+                    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stop-color="#0f172a"/>
+                        <stop offset="100%" stop-color="${color || '#38bdf8'}"/>
+                    </linearGradient>
+                </defs>
+                <rect width="320" height="320" fill="url(#bg)"/>
+                <circle cx="160" cy="122" r="56" fill="#fde68a"/>
+                <path d="M100 120 Q160 45 220 120 Q215 70 160 65 Q105 70 100 120 Z" fill="#1e293b"/>
+                <ellipse cx="140" cy="125" rx="7" ry="10" fill="#0f172a"/>
+                <ellipse cx="180" cy="125" rx="7" ry="10" fill="#0f172a"/>
+                <circle cx="142" cy="122" r="2.5" fill="#ffffff"/>
+                <circle cx="182" cy="122" r="2.5" fill="#ffffff"/>
+                <path d="M148 148 Q160 158 172 148" stroke="#be123c" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+                <path d="M75 320 Q90 215 160 215 Q230 215 245 320 Z" fill="#1e293b"/>
+                <polygon points="160,215 148,255 160,275 172,255" fill="${color || '#38bdf8'}"/>
+                <text x="160" y="302" font-family="sans-serif" font-size="18" font-weight="bold" fill="#ffffff" text-anchor="middle">${initials} • ${role.substring(0, 16)}</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        }
+
+        async function generateAnimePortraitWithAI(name, role) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent?key=${apiKey}`;
+            const prompt = `Modern high quality Japanese anime character portrait of a friendly professional office worker named ${name}, working as ${role}, wearing stylish smart office attire, clean futuristic bright office background, vibrant anime art style, sharp focus, bust shot`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
+            };
+
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error('Gagal membuat gambar anime');
+            const result = await response.json();
+            const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+            if (!base64Data) throw new Error('Data gambar kosong');
+            const rawDataUrl = `data:image/png;base64,${base64Data}`;
+            return await compressImageToDataUrl(rawDataUrl, 320, 0.82);
+        }
+
+        window.handleEmployeePhotoUpload = async function(event) {
+            const file = event.target.files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                pendingEmployeePhoto = await compressImageToDataUrl(e.target.result, 320, 0.82);
+                const box = document.getElementById('emp-photo-preview-box');
+                box.innerHTML = `<img src="${pendingEmployeePhoto}" class="w-full h-full object-cover">`;
+                document.getElementById('emp-photo-status').textContent = '✅ Foto karyawan siap digunakan';
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        };
+
+        window.generateAnimePortraitForForm = async function() {
+            const name = document.getElementById('emp-name').value.trim() || 'Staf Kantor';
+            const role = document.getElementById('emp-role').value.trim() || 'Spesialis AI';
+            const color = document.getElementById('emp-color').value;
+            const btn = document.getElementById('gen-anime-btn');
+            const statusEl = document.getElementById('emp-photo-status');
+            const box = document.getElementById('emp-photo-preview-box');
+
+            btn.disabled = true;
+            btn.textContent = '⏳ Menggambar...';
+            statusEl.textContent = 'Sedang membuat potret anime AI...';
+
+            try {
+                pendingEmployeePhoto = await generateAnimePortraitWithAI(name, role);
+            } catch (err) {
+                pendingEmployeePhoto = createFallbackAnimeAvatarSVG(name, role, color);
+            }
+
+            box.innerHTML = `<img src="${pendingEmployeePhoto}" class="w-full h-full object-cover">`;
+            statusEl.textContent = '✨ Potret karakter anime berhasil dibuat!';
+            btn.disabled = false;
+            btn.textContent = '✨ Buat Anime AI';
+        };
+
+        window.handleUpdateExistingEmployeePhoto = async function(event) {
+            if (!activeAgent) return;
+            const file = event.target.files[0];
+            if (!file || !file.type.startsWith('image/')) return;
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                const compressed = await compressImageToDataUrl(e.target.result, 320, 0.82);
+                activeAgent.photoUrl = compressed;
+                const idx = employees.findIndex(emp => emp.id === activeAgent.id);
+                if (idx > -1) employees[idx].photoUrl = compressed;
+
+                updateActiveAgentProfileCard(activeAgent);
+                renderEmployeeListUI();
+
+                // Perbarui juga gambar pada pop-up sapaan jika sedang terbuka
+                const greetImg = document.getElementById('greeting-modal-img');
+                if (greetImg) greetImg.src = compressed;
+
+                await saveEmployeeToCloud(activeAgent);
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        };
+
+        window.closeGreetingModal = function() {
+            document.getElementById('employee-greeting-modal').classList.add('hidden');
+        };
+
+        function generateEmployeeGreetingText(emp) {
+            const activeMins = isLiveWIBMode ? getIndonesiaWIBTime().totalMinutes : simulatedMinutes;
+            const hour = Math.floor(activeMins / 60) % 24;
+            let timeGreeting = 'Halo';
+            if (hour >= 4 && hour < 11) timeGreeting = 'Selamat pagi';
+            else if (hour >= 11 && hour < 15) timeGreeting = 'Selamat siang';
+            else if (hour >= 15 && hour < 18) timeGreeting = 'Selamat sore';
+            else timeGreeting = 'Selamat malam';
+
+            if (currentScheduleMode === 'meeting') {
+                return `"${timeGreeting}, Boss! Saya ${emp.name} (${emp.role}). Saya sudah siap di ruang rapat, apakah ada materi atau gambar produk yang ingin kita bahas bersama?"`;
+            } else if (currentScheduleMode === 'break') {
+                return `"${timeGreeting}, Boss! Saya ${emp.name}. Kebetulan sedang jam istirahat siang WIB, tapi sebagai ${emp.role} saya selalu siap kalau Boss butuh bantuan!"`;
+            } else if (currentScheduleMode === 'off') {
+                return `"${timeGreeting}, Boss! Walaupun sudah di luar jam kerja utama WIB, saya ${emp.name} (${emp.role}) tetap standby kalau Boss ada tugas mendadak!"`;
+            } else {
+                const focusNote = emp.task ? ` Saya sedang fokus mengerjakan ${emp.task}.` : '';
+                return `"${timeGreeting}, Boss! Saya ${emp.name}, ${emp.role} Anda.${focusNote} Silakan berikan perintah atau kirim gambar produk untuk saya kerjakan!"`;
+            }
+        }
+
+        function speakGreetingVoice(text) {
+            if (!('speechSynthesis' in window)) return;
+            try {
+                window.speechSynthesis.cancel();
+                const cleanText = text.replace(/["*]/g, '');
+                const utterance = new SpeechSynthesisUtterance(cleanText);
+                utterance.lang = 'id-ID';
+                utterance.rate = 1.05;
+                utterance.pitch = 1.08;
+                window.speechSynthesis.speak(utterance);
+            } catch (e) {
+                // Abaikan jika browser membatasi autoplay suara
+            }
+        }
+
+        function showEmployeeGreetingPopup(emp) {
+            const modal = document.getElementById('employee-greeting-modal');
+            const photoSrc = emp.photoUrl || createFallbackAnimeAvatarSVG(emp.name, emp.role, emp.color);
+            const greetingLine = generateEmployeeGreetingText(emp);
+
+            document.getElementById('greeting-modal-img').src = photoSrc;
+            document.getElementById('greeting-modal-name').textContent = emp.name;
+            const badge = document.getElementById('greeting-modal-badge');
+            badge.textContent = emp.role;
+            badge.style.color = emp.color;
+            badge.style.borderColor = emp.color;
+            document.getElementById('greeting-modal-time').textContent = formatOfficeClock();
+            document.getElementById('greeting-modal-text').textContent = greetingLine;
+
+            modal.classList.remove('hidden');
+            speakGreetingVoice(greetingLine);
+        }
+
+        function updateActiveAgentProfileCard(emp) {
+            const profileCard = document.getElementById('employee-profile-card');
+            const photoSrc = emp.photoUrl || createFallbackAnimeAvatarSVG(emp.name, emp.role, emp.color);
+
+            profileCard.classList.remove('hidden');
+            document.getElementById('profile-card-img').src = photoSrc;
+            document.getElementById('profile-card-img-wrapper').style.borderColor = emp.color;
+            document.getElementById('profile-card-name').textContent = emp.name;
+            document.getElementById('profile-card-role').textContent = emp.role;
+            document.getElementById('profile-card-role').style.color = emp.color;
+            document.getElementById('profile-card-task').textContent = emp.task ? `Tugas: ${emp.task}` : `Bertugas aktif sebagai ${emp.role}`;
+
+            const avatar = document.getElementById('active-agent-avatar');
+            avatar.innerHTML = `<img src="${photoSrc}" class="w-full h-full object-cover">`;
+            avatar.style.borderColor = emp.color;
+        }
+
+        window.toggleEmployeeModal = function() {
+            const modal = document.getElementById('employee-modal');
+            modal.classList.toggle('hidden');
+        };
+
+        function renderEmployeeListUI() {
+            const container = document.getElementById('employee-list-container');
+            if (employees.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-6 text-slate-400 text-xs">
+                        Belum ada karyawan di kantor.<br>Gunakan formulir di atas untuk menambahkan karyawan, jabatan, dan fotonya!
+                    </div>`;
+                return;
+            }
+
+            const zoneLabels = {
+                desk: '💻 Area Kerja Lt. 1',
+                hologram: '🤝 Ruang Rapat Lt. 1',
+                lounge: '☕ Pantry & Lounge',
+                mezzanine: '🏢 Lantai 2',
+                owner: '👑 Ruang Owner Lt. 2'
+            };
+
+            container.innerHTML = employees.map(emp => {
+                const avatarSrc = emp.photoUrl || createFallbackAnimeAvatarSVG(emp.name, emp.role, emp.color);
+                return `
+                <div class="bg-slate-800/80 border border-slate-700/70 rounded-2xl p-3 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img src="${avatarSrc}" alt="${emp.name}" class="w-10 h-10 rounded-xl object-cover border shrink-0" style="border-color: ${emp.color}">
+                        <div class="truncate">
+                            <div class="text-xs font-bold text-white truncate">${emp.name}</div>
+                            <div class="text-[11px] font-medium" style="color: ${emp.color}">${emp.role} • <span class="text-slate-400">${zoneLabels[emp.zone]}</span></div>
+                            ${emp.task ? `<div class="text-[10px] text-slate-400 truncate mt-0.5">Tugas: ${emp.task}</div>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button onclick="selectEmployeeForChat('${emp.id}'); toggleEmployeeModal();" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 text-[11px] font-medium transition">
+                            Profil & Tugas
+                        </button>
+                        <button onclick="removeEmployee('${emp.id}')" title="Hapus Karyawan" class="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 text-xs transition">
+                            🗑️
+                        </button>
+                    </div>
+                </div>
+            `;
+            }).join('');
+        }
+
+        document.getElementById('add-emp-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('emp-name').value.trim();
+            const role = document.getElementById('emp-role').value.trim();
+            const zone = document.getElementById('emp-zone').value;
+            const color = document.getElementById('emp-color').value;
+            const task = document.getElementById('emp-task').value.trim();
+
+            if (!name || !role) return;
+
+            const submitBtn = document.getElementById('submit-emp-btn');
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Menyiapkan Karakter & Menempatkan...';
+
+            // Jika pengguna belum unggah foto sendiri atau klik tombol anime, buatkan karakter anime otomatis
+            let finalPhotoUrl = pendingEmployeePhoto;
+            if (!finalPhotoUrl) {
+                try {
+                    finalPhotoUrl = await generateAnimePortraitWithAI(name, role);
+                } catch (err) {
+                    finalPhotoUrl = createFallbackAnimeAvatarSVG(name, role, color);
+                }
+            }
+
+            const newEmp = {
+                id: 'emp_' + Date.now(),
+                name,
+                role,
+                zone,
+                color,
+                task,
+                photoUrl: finalPhotoUrl,
+                createdAt: Date.now()
+            };
+
+            employees.push(newEmp);
+            rebuildAllEmployees();
+            await saveEmployeeToCloud(newEmp);
+
+            // Reset input form & pratinjau foto
+            document.getElementById('emp-name').value = '';
+            document.getElementById('emp-role').value = '';
+            document.getElementById('emp-task').value = '';
+            pendingEmployeePhoto = null;
+            document.getElementById('emp-photo-preview-box').innerHTML = '🧑‍💼';
+            document.getElementById('emp-photo-status').textContent = 'Otomatis dibuatkan gaya Anime jika kosong';
+
+            submitBtn.disabled = false;
+            submitBtn.textContent = '+ Tempatkan Karyawan ke Kantor 3D';
+
+            // Fokuskan kamera ke zona tempat karyawan baru ditempatkan dan tampilkan kartu profilnya
+            moveCamera(zone === 'mezzanine' ? 'owner' : zone);
+            selectEmployeeForChat(newEmp.id);
+        });
+
+        window.removeEmployee = async function(id) {
+            employees = employees.filter(e => e.id !== id);
+            if (activeAgent && activeAgent.id === id) {
+                resetToAura();
+            }
+            rebuildAllEmployees();
+            await deleteEmployeeFromCloud(id);
+        };
+
+        window.selectEmployeeForChat = function(id) {
+            const emp = employees.find(e => e.id === id);
+            if (!emp) return;
+
+            activeAgent = emp;
+            const chatPanel = document.getElementById('ai-chat-panel');
+            const toggleBtn = document.getElementById('toggle-chat-btn');
+            chatPanel.classList.remove('hidden');
+            toggleBtn.classList.add('hidden');
+
+            document.getElementById('active-agent-name').textContent = emp.name;
+            document.getElementById('active-agent-role').textContent = `${emp.role} • Sedang Bekerja`;
+            document.getElementById('active-agent-role').style.color = emp.color;
+
+            // Munculkan kartu profil besar berisi foto karakter/anime karyawan
+            updateActiveAgentProfileCard(emp);
+
+            document.getElementById('reset-aura-btn').classList.remove('hidden');
+            document.getElementById('chat-input').placeholder = `Beri tugas ke ${emp.name} (${emp.role})...`;
+
+            const greetingLine = generateEmployeeGreetingText(emp);
+            appendMessage(`👋 ${greetingLine}`, false);
+
+            // Munculkan pop-up gambar karakter karyawan & sapaan langsung di layar
+            showEmployeeGreetingPopup(emp);
+        };
+
+        window.resetToAura = function() {
+            activeAgent = null;
+            document.getElementById('employee-profile-card').classList.add('hidden');
+            document.getElementById('active-agent-name').textContent = 'AURA - Asisten Kantor AI';
+            document.getElementById('active-agent-role').textContent = 'Koordinator Inti Hologram';
+            document.getElementById('active-agent-role').style.color = '#22d3ee';
+
+            const avatar = document.getElementById('active-agent-avatar');
+            avatar.innerHTML = 'AI';
+            avatar.style.borderColor = '#22d3ee';
+            avatar.style.color = '#67e8f9';
+
+            document.getElementById('reset-aura-btn').classList.add('hidden');
+            document.getElementById('chat-input').placeholder = 'Masukkan perintah untuk gambar produk / tugas...';
+            appendMessage('Kembali terhubung ke <strong>AURA (Inti Hologram Utama)</strong>. Ada yang bisa saya koordinasikan?', false);
+        };
+
+        // ==========================================
+        // 5. ANIMASI KAMERA & INTERAKSI RAYCASTER
+        // ==========================================
+        let targetCamPos = new THREE.Vector3(16, 10, 19);
+        let targetLookAt = new THREE.Vector3(0, 3.2, 0);
+        let isTransitioning = false;
+
+        window.moveCamera = function(preset, btnEl) {
+            isTransitioning = true;
+            if (btnEl) {
+                document.querySelectorAll('.cam-btn').forEach(btn => {
+                    btn.classList.remove('bg-cyan-500/20', 'text-cyan-300', 'border', 'border-cyan-500/40');
+                    btn.classList.add('text-slate-300');
+                });
+                btnEl.classList.add('bg-cyan-500/20', 'text-cyan-300', 'border', 'border-cyan-500/40');
+                btnEl.classList.remove('text-slate-300');
+            }
+
+            switch (preset) {
+                case 'overview':
+                    targetCamPos.set(16, 10, 19);
+                    targetLookAt.set(0, 3.2, 0);
+                    break;
+                case 'owner':
+                    targetCamPos.set(-3.2, 8.2, -3.5);
+                    targetLookAt.set(-9.5, 6.2, -8.2);
+                    break;
+                case 'hologram':
+                    targetCamPos.set(7.5, 3.6, 2.5);
+                    targetLookAt.set(7.5, 1.4, -5.5);
+                    break;
+                case 'desk':
+                    targetCamPos.set(-3.2, 3.2, 11.5);
+                    targetLookAt.set(-8.0, 1.2, 5.0);
+                    break;
+                case 'lounge':
+                    targetCamPos.set(4.5, 2.8, 12.2);
+                    targetLookAt.set(8.8, 1.0, 6.5);
+                    break;
+            }
+        };
+
+        // Hentikan transisi otomatis jika pengguna menggeser kamera secara manual
+        controls.addEventListener('start', () => {
+            isTransitioning = false;
+        });
+
+        // Raycaster untuk Hover & Klik Objek 3D
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const tooltip = document.getElementById('object-tooltip');
+        const tooltipTitle = document.getElementById('tooltip-title');
+        const tooltipDesc = document.getElementById('tooltip-desc');
+
+        function updatePointer(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function handle3DObjectSelection(clientX, clientY) {
+            updatePointer(clientX, clientY);
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(interactiveObjects, true);
+
+            if (intersects.length > 0) {
+                // Prioritaskan klik pada karyawan jika sinar mengenai avatar karyawan
+                const empHit = intersects.find(hit => hit.object?.userData?.action === 'selectEmployee');
+                const targetObj = empHit ? empHit.object : intersects[0].object;
+                const data = targetObj.userData;
+
+                if (data.action === 'selectEmployee' && data.employeeId) {
+                    selectEmployeeForChat(data.employeeId);
+                } else if (data.action === 'openChat') {
+                    resetToAura();
+                    const chatPanel = document.getElementById('ai-chat-panel');
+                    const toggleBtn = document.getElementById('toggle-chat-btn');
+                    chatPanel.classList.remove('hidden');
+                    toggleBtn.classList.add('hidden');
+                    document.getElementById('chat-input').focus();
+                }
+            }
+        }
+
+        renderer.domElement.addEventListener('mousemove', (e) => {
+            updatePointer(e.clientX, e.clientY);
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(interactiveObjects, true);
+
+            if (intersects.length > 0) {
+                document.body.style.cursor = 'pointer';
+                const empHit = intersects.find(hit => hit.object?.userData?.action === 'selectEmployee');
+                const data = (empHit ? empHit.object : intersects[0].object).userData;
+                tooltipTitle.textContent = data.name;
+                tooltipDesc.textContent = data.desc;
+                tooltip.style.opacity = '1';
+            } else {
+                document.body.style.cursor = 'default';
+                tooltip.style.opacity = '0';
+            }
+        });
+
+        // Gunakan pointerdown & pointerup pada canvas agar tidak bentrok dengan OrbitControls saat klik/tap
+        let pointerDownPos = { x: 0, y: 0 };
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            pointerDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+            // Jika gerakan pointer kecil (< 8px), berarti pengguna mengklik/mengetuk objek (bukan memutar kamera)
+            if (moveDist < 8) {
+                handle3DObjectSelection(e.clientX, e.clientY);
+            }
+        });
+
+        window.addEventListener('click', (e) => {
+            // Abaikan klik jika mengenai panel UI atau modal
+            if (e.target.closest('.glass-panel') || e.target.closest('button') || e.target.closest('#employee-modal')) return;
+
+            updatePointer(e.clientX, e.clientY);
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(interactiveObjects);
+
+            if (intersects.length > 0) {
+                const data = intersects[0].object.userData;
+                if (data.action === 'openChat') {
+                    resetToAura();
+                    const chatPanel = document.getElementById('ai-chat-panel');
+                    const toggleBtn = document.getElementById('toggle-chat-btn');
+                    chatPanel.classList.remove('hidden');
+                    toggleBtn.classList.add('hidden');
+                    document.getElementById('chat-input').focus();
+                } else if (data.action === 'selectEmployee') {
+                    selectEmployeeForChat(data.employeeId);
+                }
+            }
+        });
+
+        // ==========================================
+        // 6. LOOP ANIMASI UTAMA
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const delta = clock.getDelta();
+            const elapsed = clock.getElapsedTime();
+
+            // Perbarui Jam Kantor Indonesia (WIB) secara real-time setiap frame
+            updateOfficeSchedule(false);
+
+            // Animasi Bola Hologram AI
+            outerSphere.rotation.y = elapsed * 0.4;
+            outerSphere.rotation.x = Math.sin(elapsed * 0.5) * 0.2;
+            innerSphere.scale.setScalar(1 + Math.sin(elapsed * 3) * 0.08);
+            orbitRing1.rotation.z = elapsed * 0.7;
+            orbitRing2.rotation.x = elapsed * 0.5;
+            holoCoreGroup.position.y = 1.45 + Math.sin(elapsed * 1.8) * 0.06;
+
+            // Animasi Karyawan AI (Berjalan ke Target Posisi + Aktivitas sesuai Jadwal)
+            employeeMeshes.forEach(empObj => {
+                const t = elapsed * 3 + empObj.phase;
+                const dist = empObj.group.position.distanceTo(empObj.targetPos);
+
+                if (dist > 0.06) {
+                    // Sedang berjalan menuju lokasi kerja / ruang meeting / lounge
+                    empObj.group.position.lerp(empObj.targetPos, Math.min(delta * 2.2, 0.1));
+                    // Efek langkah kaki memantul ringan saat berjalan
+                    empObj.group.position.y = empObj.targetPos.y + Math.abs(Math.sin(elapsed * 10 + empObj.phase)) * 0.07;
+
+                    // Putar badan menghadap arah jalan
+                    const dirX = empObj.targetPos.x - empObj.group.position.x;
+                    const dirZ = empObj.targetPos.z - empObj.group.position.z;
+                    const walkAngle = Math.atan2(dirX, dirZ);
+                    empObj.group.rotation.y += (walkAngle - empObj.group.rotation.y) * 0.12;
+
+                    // Ayunan tangan saat berjalan
+                    empObj.leftArm.rotation.x = Math.sin(elapsed * 10 + empObj.phase) * 0.45;
+                    empObj.rightArm.rotation.x = -Math.sin(elapsed * 10 + empObj.phase) * 0.45;
+                    empObj.miniHoloscreen.visible = false;
+                } else {
+                    // Sudah tiba di posisi tujuan, sejajarkan rotasi menghadap meja/fokus
+                    empObj.group.position.y = empObj.targetPos.y;
+                    empObj.group.rotation.y += (empObj.targetRotY - empObj.group.rotation.y) * 0.1;
+
+                    if (currentScheduleMode === 'meeting') {
+                        // Gestur berdiskusi & presentasi saat meeting
+                        empObj.head.rotation.y = Math.sin(t * 0.8) * 0.25;
+                        empObj.head.rotation.x = Math.sin(t * 1.2) * 0.08;
+                        empObj.leftArm.rotation.x = -0.4 + Math.sin(t * 1.5) * 0.2;
+                        empObj.rightArm.rotation.x = -0.8 + Math.cos(t * 1.8) * 0.35;
+                        empObj.miniHoloscreen.visible = true;
+                        empObj.miniHoloscreen.material.opacity = 0.35;
+                    } else if (currentScheduleMode === 'break') {
+                        // Gestur santai saat istirahat di lounge
+                        empObj.head.rotation.y = Math.sin(t * 0.4) * 0.3;
+                        empObj.leftArm.rotation.x = -0.15;
+                        empObj.rightArm.rotation.x = -0.25 + Math.sin(t * 0.6) * 0.08;
+                        empObj.miniHoloscreen.visible = false;
+                    } else {
+                        // Gestur mengetik cepat & fokus bekerja di meja
+                        empObj.head.rotation.x = Math.sin(t * 0.7) * 0.08;
+                        empObj.head.rotation.y = Math.cos(t * 0.5) * 0.12;
+                        empObj.leftArm.rotation.x = -0.65 + Math.sin(t * 2.5) * 0.14;
+                        empObj.rightArm.rotation.x = -0.65 + Math.cos(t * 2.5) * 0.14;
+                        empObj.miniHoloscreen.visible = true;
+                        empObj.miniHoloscreen.material.opacity = 0.24 + Math.sin(t * 1.5) * 0.08;
+                    }
+                }
+            });
+
+            // Animasi Partikel Melayang
+            particles.rotation.y = elapsed * 0.03;
+
+            // Transisi Kamera Halus
+            if (isTransitioning) {
+                camera.position.lerp(targetCamPos, 0.05);
+                controls.target.lerp(targetLookAt, 0.05);
+                if (camera.position.distanceTo(targetCamPos) < 0.05) {
+                    isTransitioning = false;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = function() {
+            // Di layar HP (< 640px), mulai dengan panel chat terlipat agar tampilan ruangan 3D langsung luas
+            if (window.innerWidth < 640) {
+                const panel = document.getElementById('ai-chat-panel');
+                const btn = document.getElementById('toggle-chat-btn');
+                if (panel && btn) {
+                    panel.classList.add('hidden');
+                    btn.classList.remove('hidden');
+                }
+            }
+            updateOfficeSchedule(false);
+            initPersistentStorage();
+            animate();
+        };
+
+        // ==========================================
+        // 7. INTEGRASI ASISTEN AI KANTOR (GEMINI API)
+        // ==========================================
+        window.toggleChat = function() {
+            const panel = document.getElementById('ai-chat-panel');
+            const btn = document.getElementById('toggle-chat-btn');
+            if (panel.classList.contains('hidden')) {
+                panel.classList.remove('hidden');
+                btn.classList.add('hidden');
+            } else {
+                panel.classList.add('hidden');
+                btn.classList.remove('hidden');
+            }
+        };
+
+        const chatForm = document.getElementById('chat-form');
+        const chatInput = document.getElementById('chat-input');
+        const chatMessages = document.getElementById('chat-messages');
+        const sendBtn = document.getElementById('send-btn');
+
+        // Penyimpanan gambar produk (array of { base64, mimeType, dataUrl, name })
+        let uploadedProductImages = [];
+
+        window.handleImageUpload = function(event) {
+            const files = Array.from(event.target.files);
+            if (!files.length) return;
+
+            files.forEach(file => {
+                if (!file.type.startsWith('image/')) return;
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const dataUrl = e.target.result;
+                    const base64 = dataUrl.split(',')[1];
+                    uploadedProductImages.push({
+                        base64: base64,
+                        mimeType: file.type,
+                        dataUrl: dataUrl,
+                        name: file.name
+                    });
+                    renderImagePreviews();
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = ''; // Reset agar file yang sama bisa dipilih ulang jika perlu
+        };
+
+        window.removeUploadedImage = function(index) {
+            uploadedProductImages.splice(index, 1);
+            renderImagePreviews();
+        };
+
+        window.clearAllImages = function() {
+            uploadedProductImages = [];
+            renderImagePreviews();
+        };
+
+        function renderImagePreviews() {
+            const previewArea = document.getElementById('image-preview-area');
+            const thumbnailsContainer = document.getElementById('image-thumbnails');
+            const countLabel = document.getElementById('image-count-label');
+
+            if (uploadedProductImages.length === 0) {
+                previewArea.classList.add('hidden');
+                return;
+            }
+
+            previewArea.classList.remove('hidden');
+            const isValid = uploadedProductImages.length >= 2;
+            countLabel.textContent = isValid
+                ? `✅ ${uploadedProductImages.length} Gambar Produk Siap Dianalisis`
+                : `⚠️ ${uploadedProductImages.length}/2 Gambar Produk (Tambah minimal 1 lagi)`;
+            countLabel.className = isValid
+                ? 'text-[11px] font-medium text-emerald-400'
+                : 'text-[11px] font-medium text-amber-400';
+
+            thumbnailsContainer.innerHTML = uploadedProductImages.map((img, idx) => `
+                <div class="relative w-14 h-14 rounded-xl overflow-hidden border border-cyan-500/40 shrink-0 group">
+                    <img src="${img.dataUrl}" alt="${img.name}" class="w-full h-full object-cover">
+                    <button type="button" onclick="removeUploadedImage(${idx})" class="absolute top-0.5 right-0.5 bg-slate-950/80 text-rose-400 hover:text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] leading-none">
+                        ✕
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function appendMessage(text, isUser, images = []) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = isUser
+                ? 'bg-cyan-500/20 border border-cyan-500/40 rounded-2xl rounded-tr-sm p-3 text-cyan-100 ml-6'
+                : 'bg-slate-800/80 border border-slate-700/60 rounded-2xl rounded-tl-sm p-3 text-slate-200 mr-4';
+
+            let imagesHtml = '';
+            if (images && images.length > 0) {
+                imagesHtml = `<div class="flex gap-1.5 overflow-x-auto mb-2 pb-1">` +
+                    images.map(img => `<img src="${img.dataUrl}" class="w-16 h-16 object-cover rounded-lg border border-cyan-400/40 shrink-0">`).join('') +
+                    `</div>`;
+            }
+
+            msgDiv.innerHTML = imagesHtml + text.replace(/\n/g, '<br>');
+            chatMessages.appendChild(msgDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            return msgDiv;
+        }
+
+        async function fetchGeminiWithBackoff(prompt, images = []) {
+            const apiKey = ""; // Disediakan secara otomatis oleh lingkungan runtime
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const currentTimeStr = formatOfficeClock();
+            const scheduleContext = scheduleDefinitions[currentScheduleMode]?.label || 'Jam Kerja WIB';
+
+            // Susun kepribadian & instruksi kerja sesuai jabatan karyawan yang dipilih + konteks waktu kantor
+            let systemPrompt = "";
+            if (activeAgent) {
+                systemPrompt = `Anda adalah ${activeAgent.name}, seorang karyawan profesional di Kantor AI Virtual 3D 'Nexus AI HQ' dengan jabatan resmi sebagai "${activeAgent.role}". ${activeAgent.task ? `Fokus tanggung jawab utama Anda adalah: ${activeAgent.task}.` : ''} Saat ini di kantor menunjukkan pukul ${currentTimeStr} (${scheduleContext}). Sesuaikan sedikit nuansa respons Anda dengan situasi waktu kantor (misalnya jika sedang sesi Meeting, sampaikan laporan secara kolaboratif dalam forum rapat; jika sedang jam kerja fokus, berikan eksekusi kerja mendalam; jika jam istirahat, tetap ramah dan profesional membantu atasan). Bekerjalah dan jawablah permintaan atasan/pengguna sepenuhnya sesuai keahlian, sudut pandang, dan standar kerja jabatan "${activeAgent.role}". Jika pengguna melampirkan gambar-gambar produk, amati setiap detail visual dari semua gambar produk yang dilampirkan, bandingkan atau evaluasi masing-masing gambar, dan berikan hasil kerja nyata dalam bahasa Indonesia yang terstruktur, profesional, dan langsung bisa digunakan.`;
+            } else {
+                const teamSummary = employees.length > 0
+                    ? `Saat ini ada ${employees.length} karyawan yang bertugas di kantor: ` + employees.map(e => `${e.name} (${e.role})`).join(', ') + '.'
+                    : 'Belum ada karyawan tambahan yang direkrut.';
+                systemPrompt = `Anda adalah AURA, AI koordinator utama di Kantor AI Virtual 3D 'Nexus AI HQ'. Saat ini pukul ${currentTimeStr} dengan status jadwal kantor: ${scheduleContext}. ${teamSummary} Jika saat ini sedang sesi Meeting dan pengguna meminta diskusi rapat, simulasikan jalannya rapat tim yang melibatkan karyawan-karyawan yang ada sesuai jabatan mereka masing-masing. Jawablah dalam bahasa Indonesia dengan gaya profesional, ramah, dan terstruktur.`;
+            }
+
+            // Susun parts untuk teks perintah dan semua gambar produk yang diunggah
+            const userParts = [{ text: prompt }];
+            images.forEach(img => {
+                userParts.push({
+                    inlineData: {
+                        mimeType: img.mimeType,
+                        data: img.base64
+                    }
+                });
+            });
+
+            const payload = {
+                contents: [{ role: "user", parts: userParts }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                }
+            };
+
+            const delays = [1000, 2000, 4000, 8000];
+            for (let attempt = 0; attempt <= delays.length; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+                    const result = await response.json();
+                    return result.candidates?.[0]?.content?.parts?.[0]?.text || "Maaf, sistem hologram sedang menyinkronkan data. Silakan coba lagi.";
+                } catch (err) {
+                    if (attempt === delays.length) {
+                        return "Koneksi ke server AI terganggu sementara. Pastikan jaringan Anda stabil dan coba kirim ulang pesan.";
+                    }
+                    await new Promise(res => setTimeout(res, delays[attempt]));
+                }
+            }
+        }
+
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const query = chatInput.value.trim();
+            if (!query) return;
+
+            // Validasi minimal 2 gambar jika pengguna melampirkan gambar produk
+            if (uploadedProductImages.length > 0 && uploadedProductImages.length < 2) {
+                appendMessage(`⚠️ Harap unggah <strong>minimal 2 gambar produk</strong> (saat ini baru ${uploadedProductImages.length} gambar) sebelum mengirim perintah analisis produk.`, false);
+                return;
+            }
+
+            const imagesToSend = [...uploadedProductImages];
+            appendMessage(query, true, imagesToSend);
+
+            chatInput.value = '';
+            clearAllImages();
+            sendBtn.disabled = true;
+            sendBtn.textContent = '...';
+
+            // Perbarui status kerja karyawan di atas kepala avatarnya saat sedang memproses tugas
+            const workingEmpId = activeAgent ? activeAgent.id : null;
+            if (workingEmpId) {
+                updateEmployeeStatusVisual(workingEmpId, imagesToSend.length > 0 ? 'Menganalisis gambar produk...' : 'Mengerjakan tugas...');
+            }
+
+            // Efek visual bola hologram berdenyut cepat saat AI berpikir
+            holoLight.intensity = 4.0;
+            const statusLabel = activeAgent
+                ? `${activeAgent.name} (${activeAgent.role}) sedang memproses ${imagesToSend.length > 0 ? imagesToSend.length + ' gambar produk' : 'tugas'}...`
+                : 'Memproses di Inti Hologram...';
+            const loadingDiv = appendMessage(`<span class="animate-pulse text-cyan-400">${statusLabel}</span>`, false);
+
+            const reply = await fetchGeminiWithBackoff(query, imagesToSend);
+            loadingDiv.innerHTML = reply.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+
+            if (workingEmpId) {
+                updateEmployeeStatusVisual(workingEmpId, 'Tugas selesai • Siap');
+            }
+
+            holoLight.intensity = 2.2;
+            sendBtn.disabled = false;
+            sendBtn.textContent = 'Kirim';
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        });
+    </script>
+</body>
+</html>
